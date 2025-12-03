@@ -3,34 +3,21 @@ using System.Net.Http.Json;
 using System.Net;
 using System.Text;
 
-// =========================================================
-// 1. CONFIGURACIÓN DE LA APLICACIÓN (DI y Middleware)
-// =========================================================
-
 var builder = WebApplication.CreateBuilder(args);
 
-// Paso 1: Definir el nombre de la política CORS
 var MyAllowSpecificOrigins = "_myAllowSpecificOrigins";
 
-// Paso 2: Configurar el servicio CORS
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(name: MyAllowSpecificOrigins,
         policy =>
         {
-            // En desarrollo, permitimos solicitudes desde el puerto por defecto de Angular.
-            // Para producción, esto debería ser reemplazado por la URL real de tu front-end.
             policy.WithOrigins("http://localhost:4200")
-                // Permitir cualquier método (GET, POST, etc.)
                 .AllowAnyMethod()
-                // Permitir cualquier encabezado (Content-Type, Authorization, etc.)
                 .AllowAnyHeader();
-            // Si necesitas permitir cualquier origen (NO recomendado para producción), usa .AllowAnyOrigin()
         });
 });
 
-// Configuración del Cliente HTTP con Nombre/Tipado para la API de Rick and Morty.
-// Esto centraliza la URL base y permite que el servicio la inyecte directamente (SOLID: DIP).
 builder.Services.AddHttpClient<IRickAndMortyService, RickAndMortyApiService>(client =>
 {
     client.BaseAddress = new Uri("https://rickandmortyapi.com/api/");
@@ -41,7 +28,6 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-// Configuración del Middleware
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -50,14 +36,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-// Paso 3: Aplicar el middleware CORS antes de los endpoints
 app.UseCors(MyAllowSpecificOrigins);
 
-// =========================================================
-// 2. DEFINICIÓN DE ENDPOINTS (Manejo HTTP)
-// =========================================================
-
-// Método auxiliar para manejar la lógica repetitiva de los Endpoints
 IResult HandleServiceCall<T>(T? apiResponse, int page, string entityName) where T : class
 {
     if (page < 1)
@@ -65,7 +45,6 @@ IResult HandleServiceCall<T>(T? apiResponse, int page, string entityName) where 
         return Results.BadRequest(new { message = "El número de página debe ser 1 o superior." });
     }
 
-    // Si la respuesta es nula (indicando 404 de la API externa) o sin resultados.
     if (apiResponse == null || (apiResponse.GetType().GetProperty("Results")?.GetValue(apiResponse) as System.Collections.IList)?.Count == 0)
     {
         return Results.NotFound(new { message = $"No se encontraron {entityName} con los filtros y/o página {page} especificados." });
@@ -98,8 +77,6 @@ app.MapGet("/characters", async (
     .WithName("GetCharactersWithPaginationAndFilters")
     .WithOpenApi();
 
-
-// ENDPOINT 2: /locations
 app.MapGet("/locations", async (
         string? name,
         string? type,
@@ -120,8 +97,6 @@ app.MapGet("/locations", async (
     .WithName("GetLocationsWithPaginationAndFilters")
     .WithOpenApi();
 
-
-// ENDPOINT 3: /episodes
 app.MapGet("/episodes", async (
         string? name,
         string? episode,
@@ -144,13 +119,6 @@ app.MapGet("/episodes", async (
 app.Run();
 
 
-// =========================================================
-// 3. INTERFAZ Y SERVICIO (Lógica de Negocio/Acceso a Datos)
-// =========================================================
-
-/// <summary>
-/// Contrato para acceder a los datos de la API de Rick and Morty (SOLID: DIP).
-/// </summary>
 public interface IRickAndMortyService
 {
     Task<CharacterApiResponse?> GetCharactersAsync(
@@ -163,9 +131,6 @@ public interface IRickAndMortyService
         string? name, string? episode, int page);
 }
 
-/// <summary>
-/// Implementación del servicio de datos (SOLID: SRP).
-/// </summary>
 public class RickAndMortyApiService : IRickAndMortyService
 {
     private readonly HttpClient _httpClient;
@@ -175,9 +140,6 @@ public class RickAndMortyApiService : IRickAndMortyService
         _httpClient = httpClient;
     }
 
-    /// <summary>
-    /// Método genérico para construir la URL, realizar la llamada HTTP y manejar errores.
-    /// </summary>
     private async Task<T?> FetchDataAsync<T>(string endpoint, List<string> parameters) where T : class
     {
         string queryString = "?" + string.Join("&", parameters);
@@ -190,7 +152,7 @@ public class RickAndMortyApiService : IRickAndMortyService
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {
-            return null; // Maneja el 404 de la API externa
+            return null;
         }
         catch (HttpRequestException ex)
         {
@@ -235,10 +197,6 @@ public class RickAndMortyApiService : IRickAndMortyService
         return FetchDataAsync<EpisodeApiResponse>("episode", parameters);
     }
 }
-
-// =========================================================
-// 4. MODELOS DE DATOS (Records/DTOs)
-// =========================================================
 
 public record ApiInfo(int Count, int Pages, string? Next, string? Prev);
 
